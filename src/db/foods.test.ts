@@ -20,8 +20,8 @@ describe('the food database', () => {
 
     const chicken = all.find((f) => f.name === 'Chicken breast, raw skinless');
     expect(chicken?.unitType).toBe('per100g');
-    expect(chicken?.kcal).toBe(165);
-    expect(chicken?.protein).toBe(31.0);
+    expect(chicken?.kcal).toBe(120);
+    expect(chicken?.protein).toBe(22.5);
 
     const egg = all.find((f) => f.name === 'Large egg');
     expect(egg?.unitType).toBe('unit');

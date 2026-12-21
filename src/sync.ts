@@ -3,7 +3,9 @@ import { getAuth, signInAnonymously } from 'firebase/auth';
 import { collection, doc, initializeFirestore, onSnapshot, setDoc, type Firestore } from 'firebase/firestore';
 import { applyPrefs, applySharedConfig, errWhy, getOwner, getPrefs, getSharedConfig, onDuoChange, type SyncStatus } from './db/duo';
 import { db, type DuoSession, type DuoWeight, type WeightLog } from './db/schema';
-import { canon, hasConfirmedSets, mergeSession, PROFILES, type DuoPrefs, type Profile } from './domain/duo';
+import { applyRemoteProfiles, applyRemoteProgram, getProfiles, onProfilesChange, storedPrograms, type ProfileDef } from './db/profiles';
+import { canon, hasConfirmedSets, mergeSession, type DuoPrefs, type Profile } from './domain/duo';
+import type { ProgramVersion } from './domain/program';
 
 /**
  * Shared store for the couple workout.
@@ -15,7 +17,8 @@ import { canon, hasConfirmedSets, mergeSession, PROFILES, type DuoPrefs, type Pr
  * upload is simply re-sent next time: every launch, every reconnect, every
  * change.
  *
- * Only sessions, bodyweight and the shared deload/season settings travel.
+ * Only people, their programs, sessions, bodyweight and the shared
+ * deload/season settings travel.
  * Sleep, work, food and the rest of Atlas never leave the phone.
  *
  * These web config values are public by design; access is controlled by the
@@ -70,12 +73,19 @@ export async function startSync(
         ),
       ]);
       // Swaps, rests and steps, so the same exercise names show on both phones.
-      for (const p of PROFILES) {
-        const prefs = await getPrefs(p);
-        if (prefs.updatedAt) await setDoc(doc(fs, `${base}/prefs/${p}`), clean(prefs));
+      const people = await getProfiles();
+      for (const p of people) {
+        const prefs = await getPrefs(p.id);
+        if (prefs.updatedAt) await setDoc(doc(fs, `${base}/prefs/${p.id}`), clean(prefs));
       }
       const cfg = await getSharedConfig();
       if (cfg) await setDoc(doc(fs, `${base}/config/shared`), clean(cfg));
+      // Everyone, and everyone's program history, so a person added on one
+      // phone can train (and be scored) on the other.
+      if (people.length) await setDoc(doc(fs, `${base}/config/profiles`), clean({ list: people }));
+      for (const { profile, versions } of await storedPrograms()) {
+        await setDoc(doc(fs, `${base}/config/program_${profile}`), clean({ versions }));
+      }
     } catch (e) {
       onStatus('error', errWhy(e)); // local data is untouched; the next push retries
     }
@@ -87,6 +97,7 @@ export async function startSync(
     timer = window.setTimeout(() => void pushAll(), 300);
   };
   unsubs.push(onDuoChange(schedule));
+  unsubs.push(onProfilesChange(schedule));
   window.addEventListener('online', schedule);
   unsubs.push(() => window.removeEventListener('online', schedule));
   unsubs.push(() => window.clearTimeout(timer));
@@ -132,15 +143,22 @@ export async function startSync(
   unsubs.push(
     onSnapshot(collection(fs, `${base}/prefs`), async (snap) => {
       for (const ch of snap.docChanges()) {
-        const who = ch.doc.id as Profile;
-        if (PROFILES.includes(who)) await applyPrefs(who, ch.doc.data() as DuoPrefs);
+        await applyPrefs(ch.doc.id as Profile, ch.doc.data() as DuoPrefs);
       }
     }),
   );
 
   unsubs.push(
-    onSnapshot(doc(fs, `${base}/config/shared`), async (d) => {
-      if (d.exists()) await applySharedConfig(d.data() as Parameters<typeof applySharedConfig>[0]);
+    onSnapshot(collection(fs, `${base}/config`), async (snap) => {
+      for (const ch of snap.docChanges()) {
+        const id = ch.doc.id;
+        const data = ch.doc.data();
+        if (id === 'shared') await applySharedConfig(data as Parameters<typeof applySharedConfig>[0]);
+        else if (id === 'profiles') await applyRemoteProfiles((data as { list: ProfileDef[] }).list ?? []);
+        else if (id.startsWith('program_')) {
+          await applyRemoteProgram(id.slice('program_'.length), (data as { versions: ProgramVersion[] }).versions ?? []);
+        }
+      }
     }),
   );
 

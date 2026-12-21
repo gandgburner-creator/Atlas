@@ -83,6 +83,9 @@ export interface FoodItem {
   weighDontGuess?: boolean;
   /** A photo of the nutrition label, for checking a self-entered value later. */
   photoId?: number;
+  /** Shelf in the food list (see domain/foodLibrary). Absent on foods
+   * from before categories existed — they show under "my foods". */
+  category?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -131,7 +134,14 @@ export interface FoodLog {
   carbs: number;
   /** Set when this entry was logged as part of a plate, not standalone. */
   plateId?: number;
+  /** Who ate it. Absent on every entry from before food was per-person:
+   * those belong to the phone's owner, read that way, never rewritten. */
+  profile?: string;
+  /** breakfast / lunch / dinner / snack. Absent = unsorted, still counted. */
+  meal?: Meal;
 }
+
+export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 
 export interface WorkoutSet {
   reps: number;
@@ -323,15 +333,24 @@ export interface DuoCustomSlot {
   bodyweight?: boolean;
   /** Library entry it came from, which is what the muscle/angle chart reads. */
   libId?: string;
+  /** Seconds, metres or minutes instead of reps. */
+  unit?: 'reps' | 'sec' | 'm' | 'min';
 }
 
 export interface DuoSession {
   key: string;
-  profile: 'ghaith' | 'gaby';
+  /** Profile id ('ghaith', 'gaby', or a generated id for anyone added later). */
+  profile: string;
   /** Monday of the week it counts toward. */
   weekStart: ISODate;
-  /** Which of the week's five sessions this is, not which weekday it was done. */
-  day: 'mon' | 'tue' | 'wed' | 'thu' | 'sat' | 'custom';
+  /** Which of the program's days this is (not which weekday it was done), or 'custom'. */
+  day: string;
+  /**
+   * The plan as it stood when the session was started. Absent on sessions
+   * from before programs could be edited: those read the couple program of
+   * their week. Kept so editing a program never rewrites a past session.
+   */
+  plan?: { title: string; slots: import('../domain/duo').SlotDef[] };
   /** Custom workouts only: their name and the exercises picked. Not part of
    * the weekly program, so they are never scored. */
   customName?: string;
@@ -360,7 +379,7 @@ export interface DuoSession {
 export interface DuoWeight {
   /** profile:date */
   key: string;
-  profile: 'ghaith' | 'gaby';
+  profile: string;
   date: ISODate;
   kg: number;
   updatedAt: number;

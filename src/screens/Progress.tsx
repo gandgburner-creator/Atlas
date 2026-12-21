@@ -55,7 +55,8 @@ function Stat({
   );
 }
 
-export function Progress({ ramp, today, moduleFlags }: Props) {
+/** The sleep ramp, weekly habits and the legacy lift-ramp cards: the sleep module's part of Progress. */
+export function HabitsProgress({ ramp, today, moduleFlags }: Props) {
   const logs = useLiveQuery(() => allSleepLogs(), []);
 
   const weekStart = weekStartOf(today);
@@ -95,12 +96,7 @@ export function Progress({ ramp, today, moduleFlags }: Props) {
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex items-baseline justify-between gap-3">
-        <h1 className="hand text-[40px]">Progress</h1>
-        <span className="annot shrink-0">
-          week of {formatDayLabel(weekStart)}
-        </span>
-      </header>
+      <span className="hand -mb-3 text-[26px]">sleep & habits</span>
 
       {/* ── Sleep — slice 1, intact ────────────────────────────────────── */}
       <SketchCard className="px-4 pt-4 pb-3">

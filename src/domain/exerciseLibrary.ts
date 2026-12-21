@@ -14,11 +14,14 @@
  * adds no volume.
  */
 
-export type Group = 'legs' | 'chest' | 'back' | 'shoulders' | 'arms' | 'core';
-export const GROUPS: Group[] = ['legs', 'chest', 'back', 'shoulders', 'arms', 'core'];
+export type Group = 'legs' | 'chest' | 'back' | 'shoulders' | 'arms' | 'core' | 'power' | 'cardio';
+export const GROUPS: Group[] = ['legs', 'chest', 'back', 'shoulders', 'arms', 'core', 'power', 'cardio'];
 
-export type Equip = 'barbell' | 'dumbbell' | 'machine' | 'cable' | 'bodyweight';
-export const EQUIPMENT: Equip[] = ['barbell', 'dumbbell', 'machine', 'cable', 'bodyweight'];
+export type Equip = 'barbell' | 'dumbbell' | 'machine' | 'cable' | 'bodyweight' | 'kettlebell' | 'band' | 'other';
+export const EQUIPMENT: Equip[] = ['barbell', 'dumbbell', 'machine', 'cable', 'bodyweight', 'kettlebell', 'band', 'other'];
+
+/** What a logged "rep" means for the exercise: reps, seconds held, metres carried, or minutes. */
+export type RepUnit = 'reps' | 'sec' | 'm' | 'min';
 
 export const MUSCLES_BY_GROUP: Record<Group, string[]> = {
   legs: ['quads', 'hamstrings', 'glutes', 'adductors', 'abductors', 'calves'],
@@ -27,6 +30,8 @@ export const MUSCLES_BY_GROUP: Record<Group, string[]> = {
   shoulders: ['front delts', 'side delts', 'rear delts'],
   arms: ['biceps', 'triceps', 'forearms'],
   core: ['abs', 'obliques', 'lower back', 'hip flexors'],
+  power: ['lower-body power', 'upper-body power', 'rotational power', 'balance', 'grip'],
+  cardio: ['conditioning'],
 };
 
 /** The angles a well-rounded session for each body part would touch. */
@@ -37,6 +42,8 @@ export const ANGLES_BY_GROUP: Record<Group, string[]> = {
   shoulders: ['overhead press', 'lateral raise', 'rear delt fly'],
   arms: ['curl (stretched)', 'curl (standard)', 'curl (neutral grip)', 'pushdown', 'overhead extension'],
   core: ['crunch', 'leg raise', 'anti-extension', 'rotation'],
+  power: ['jump', 'throw', 'swing', 'carry', 'single-leg balance'],
+  cardio: ['steady state', 'intervals'],
 };
 
 export interface LibExercise {
@@ -52,6 +59,7 @@ export interface LibExercise {
   primary: string[];
   secondary: string[];
   angles: string[];
+  unit: RepUnit;
 }
 
 const RAW = `
@@ -185,13 +193,153 @@ core|Pallof Press|cable|1|10-12|obliques|abs|rotation
 core|Russian Twist|dumbbell|1|12-20|obliques|abs|rotation
 core|Dumbbell Side Bend|dumbbell|1|10-15|obliques||side bend
 core|Cable Side Bend|cable|1|10-15|obliques||side bend
+legs|Box Squat|barbell|1|5-8|quads,glutes|hamstrings,adductors,lower back|squat pattern
+legs|Pause Squat|barbell|1|4-6|quads,glutes|adductors,lower back|squat pattern
+legs|Safety Bar Squat|barbell|1|6-10|quads,glutes|mid back,adductors|squat pattern
+legs|Heel-Elevated Goblet Squat|dumbbell|1|10-15|quads|glutes|squat pattern,knee extension
+legs|Kettlebell Goblet Squat|kettlebell|1|10-15|quads,glutes|abs,adductors|squat pattern
+legs|Single-Leg Press|machine|2|10-12|quads,glutes||squat pattern,single-leg
+legs|Smith Split Squat|machine|2|8-12|quads,glutes|adductors|squat pattern,single-leg
+legs|Bodyweight Split Squat|bodyweight|2|10-15|quads,glutes||squat pattern,single-leg
+legs|Lateral Lunge|dumbbell|4|8-12|adductors,glutes|quads|squat pattern,hip adduction
+legs|Curtsy Lunge|dumbbell|4|10-12|glutes|quads,abductors|squat pattern,single-leg
+legs|Cossack Squat|bodyweight|2|6-10|adductors,quads|glutes|squat pattern,hip adduction
+legs|Step-Down (box)|dumbbell|4|8-12|quads|glutes|knee extension,single-leg
+legs|Wall Sit|bodyweight|0|30-60|quads||knee extension|sec
+legs|Spanish Squat|band|1|10-15|quads||knee extension
+legs|Single-Leg Curl|machine|1|10-12|hamstrings||knee flexion,single-leg
+legs|Stability Ball Leg Curl|bodyweight|0|10-15|hamstrings|glutes|knee flexion
+legs|Glute-Ham Raise|bodyweight|1|6-10|hamstrings|glutes,calves|knee flexion
+legs|DB Single-Leg RDL|dumbbell|2|8-12|hamstrings,glutes|abductors,lower back|hinge,single-leg
+legs|Kettlebell RDL|kettlebell|1|10-12|hamstrings,glutes|lower back|hinge
+legs|Snatch-Grip RDL|barbell|1|6-10|hamstrings,glutes|traps,lower back,forearms|hinge
+legs|Rack Pull|barbell|1|4-6|glutes,traps|hamstrings,lower back,forearms|hinge
+legs|DB Hip Thrust|dumbbell|1|10-15|glutes|hamstrings|hip extension
+legs|Single-Leg Hip Thrust|bodyweight|2|10-15|glutes|hamstrings|hip extension,single-leg
+legs|Glute Bridge|bodyweight|0|12-20|glutes|hamstrings|hip extension
+legs|Frog Pump|bodyweight|0|15-30|glutes||hip extension
+legs|Smith Hip Thrust|machine|1|8-12|glutes|hamstrings|hip extension
+legs|Glute Kickback Machine|machine|1|10-15|glutes|hamstrings|hip extension,single-leg
+legs|Banded Lateral Walk|band|0|12-20|abductors,glutes||hip abduction
+legs|Seated Banded Abduction|band|0|15-25|abductors,glutes||hip abduction
+legs|Smith Calf Raise|machine|1|10-15|calves||calf raise
+legs|Tibialis Raise|bodyweight|0|15-25|calves||ankle flexion
+legs|Kneeling Leg Extension Iso|machine|1|10-15|quads||knee extension
+chest|Smith Flat Press|machine|1|6-10|mid chest|triceps,front delts|flat press
+chest|DB Floor Press|dumbbell|2|8-12|mid chest|triceps|flat press
+chest|Close-Grip DB Press|dumbbell|2|8-12|mid chest,triceps|front delts|flat press
+chest|Machine Fly|machine|1|10-15|mid chest||chest fly
+chest|DB Fly|dumbbell|2|10-15|mid chest|front delts|chest fly
+chest|Cable Crossover|cable|1|10-15|mid chest,lower chest||chest fly
+chest|Seated Cable Press|cable|1|10-12|mid chest|triceps,front delts|flat press
+chest|Weighted Dip|bodyweight|1|6-10|lower chest|triceps,front delts|decline press
+chest|Incline Push-Up|bodyweight|1|10-20|lower chest|triceps|decline press
+chest|Decline Push-Up|bodyweight|1|8-15|upper chest|triceps,front delts|incline press
+chest|Deficit Push-Up|bodyweight|1|8-15|mid chest|triceps,front delts|flat press
+chest|Landmine Squeeze Press|barbell|1|10-12|upper chest|front delts,triceps|incline press
+chest|Low-Incline DB Press|dumbbell|2|8-12|upper chest,mid chest|front delts,triceps|incline press
+back|Wide-Grip Lat Pulldown|machine|1|10-12|lats|biceps,mid back|vertical pull
+back|Neutral-Grip Pulldown|machine|1|8-12|lats|biceps,mid back|vertical pull
+back|Weighted Pull-Up|bodyweight|1|5-8|lats|biceps,mid back,forearms|vertical pull
+back|Neutral-Grip Pull-Up|bodyweight|1|6-10|lats|biceps,mid back|vertical pull
+back|Machine Pulldown (plate-loaded)|machine|1|8-12|lats|biceps|vertical pull
+back|Seal Row|barbell|1|8-12|mid back,lats|rear delts,biceps|horizontal pull
+back|Kroc Row|dumbbell|2|10-20|lats,mid back|biceps,forearms|horizontal pull
+back|Single-Arm Cable Row|cable|1|10-12|lats|mid back,biceps|horizontal pull
+back|Machine Row (plate-loaded)|machine|1|8-12|mid back,lats|biceps,rear delts|horizontal pull
+back|Wide-Grip Cable Row|cable|1|10-12|mid back,rear delts|lats,biceps|horizontal pull
+back|Kettlebell Row|kettlebell|2|10-12|lats,mid back|biceps|horizontal pull
+back|Renegade Row|dumbbell|2|8-12|mid back,lats|abs,triceps|horizontal pull
+back|Lat Prayer (cable)|cable|1|12-15|lats||straight-arm pull
+back|Smith Shrug|machine|1|10-15|traps||shrug
+back|Trap-Bar Shrug|barbell|1|10-15|traps|forearms|shrug
+back|Back Extension (lower back)|bodyweight|1|10-15|lower back|glutes,hamstrings|hinge
+shoulders|Seated Barbell Press|barbell|1|6-10|front delts|side delts,triceps|overhead press
+shoulders|Smith Shoulder Press|machine|1|8-12|front delts|side delts,triceps|overhead press
+shoulders|Single-Arm DB Press|dumbbell|1|8-12|front delts|side delts,triceps,abs|overhead press
+shoulders|Kettlebell Press|kettlebell|1|6-10|front delts|triceps,abs|overhead press
+shoulders|Pike Push-Up|bodyweight|1|6-12|front delts|triceps,upper chest|overhead press
+shoulders|Lean-Away Lateral Raise|dumbbell|1|10-15|side delts||lateral raise
+shoulders|Seated DB Lateral Raise|dumbbell|2|10-15|side delts||lateral raise
+shoulders|Cable Y-Raise|cable|1|12-15|side delts,traps|rear delts|lateral raise
+shoulders|Cable Upright Row|cable|1|10-15|side delts,traps|biceps|upright pull
+shoulders|DB Upright Row|dumbbell|2|10-15|side delts,traps|biceps|upright pull
+shoulders|Cable Front Raise|cable|1|10-15|front delts||front raise
+shoulders|Plate Front Raise|other|1|10-15|front delts|upper chest|front raise
+shoulders|Reverse Cable Crossover|cable|1|12-15|rear delts|mid back|rear delt fly
+shoulders|Band Pull-Apart|band|0|15-25|rear delts|mid back,traps|rear delt fly
+shoulders|Rear Delt Row|cable|1|12-15|rear delts|mid back|rear delt fly,horizontal pull
+shoulders|Prone Y-Raise|dumbbell|2|10-15|traps,rear delts||rear delt fly
+arms|Machine Curl|machine|1|10-12|biceps||curl (shortened)
+arms|Concentration Curl|dumbbell|1|10-12|biceps||curl (shortened)
+arms|Zottman Curl|dumbbell|2|10-12|biceps,forearms||curl (standard),curl (reverse grip)
+arms|Cable Preacher Curl|cable|1|10-15|biceps||curl (shortened)
+arms|EZ-Bar Preacher Curl|barbell|1|8-12|biceps||curl (shortened)
+arms|Drag Curl|barbell|1|8-12|biceps||curl (standard)
+arms|Incline Hammer Curl|dumbbell|2|10-12|biceps,forearms||curl (stretched),curl (neutral grip)
+arms|Single-Arm Pressdown|cable|1|10-15|triceps||pushdown
+arms|Reverse-Grip Pressdown|cable|1|10-15|triceps||pushdown
+arms|DB Triceps Kickback|dumbbell|2|10-15|triceps||kickback
+arms|Cable Triceps Kickback|cable|1|10-15|triceps||kickback
+arms|EZ-Bar Skull Crusher|barbell|1|8-12|triceps||lying extension
+arms|DB Skull Crusher|dumbbell|2|10-12|triceps||lying extension
+arms|JM Press|barbell|1|6-10|triceps|mid chest|close-grip press
+arms|Machine Triceps Extension|machine|1|10-12|triceps||overhead extension
+arms|Dip Machine|machine|1|8-12|triceps|lower chest|close-grip press
+arms|Bench Dip|bodyweight|1|10-15|triceps|front delts|close-grip press
+arms|Diamond Push-Up|bodyweight|1|8-15|triceps|mid chest|close-grip press
+arms|Reverse Wrist Curl|dumbbell|1|12-20|forearms||wrist curl
+arms|Dead Hang|bodyweight|0|20-60|forearms|lats|grip|sec
+core|Plank|bodyweight|0|30-60|abs|obliques,front delts|anti-extension|sec
+core|Side Plank|bodyweight|0|20-45|obliques|abs,abductors|anti-lateral flexion|sec
+core|Copenhagen Plank|bodyweight|0|15-30|adductors,obliques|abs|anti-lateral flexion,hip adduction|sec
+core|Dead Bug|bodyweight|0|8-12|abs||anti-extension
+core|Bird Dog|bodyweight|0|8-12|lower back,abs|glutes|anti-extension
+core|Hollow Hold|bodyweight|0|20-40|abs|hip flexors|anti-extension|sec
+core|Bicycle Crunch|bodyweight|0|15-25|abs,obliques||crunch,rotation
+core|V-Up|bodyweight|0|10-15|abs|hip flexors|crunch,leg raise
+core|Lying Leg Raise|bodyweight|0|10-15|abs,hip flexors||leg raise
+core|Hanging Knee Raise|bodyweight|0|10-15|abs,hip flexors|forearms|leg raise
+core|Toes-to-Bar|bodyweight|0|6-12|abs,hip flexors|lats,forearms|leg raise
+core|Decline Crunch|bodyweight|1|10-15|abs||crunch
+core|Stir the Pot|bodyweight|0|8-12|abs|obliques|anti-extension
+core|Landmine Rotation|barbell|1|8-12|obliques|abs,front delts|rotation
+core|Suitcase Carry|dumbbell|1|20-40|obliques|forearms,traps|anti-lateral flexion,carry|m
+power|Box Jump (step down)|bodyweight|0|3-5|lower-body power|quads,glutes,calves|jump
+power|Broad Jump|bodyweight|0|3-5|lower-body power|glutes,quads|jump
+power|Squat Jump|bodyweight|0|5-8|lower-body power|quads,calves|jump
+power|Lateral Skater Bound|bodyweight|0|5-8|lower-body power,balance|glutes,abductors|jump,single-leg balance
+power|Kettlebell Swing|kettlebell|1|10-15|lower-body power|glutes,hamstrings,lower back|swing,hinge
+power|Power Clean|barbell|1|2-4|lower-body power|traps,glutes,quads|jump,hinge
+power|Hang Power Clean|barbell|1|3-5|lower-body power|traps,glutes|jump,hinge
+power|Push Press|barbell|1|3-6|upper-body power|front delts,triceps,quads|throw,overhead press
+power|Landmine Push Press|barbell|1|5-6|upper-body power|front delts,triceps|throw,overhead press
+power|Medicine Ball Chest Pass|other|0|5-8|upper-body power|mid chest,triceps|throw
+power|Medicine Ball Rotational Throw|other|0|5-8|rotational power|obliques,abs|throw,rotation
+power|Medicine Ball Slam|other|0|8-12|upper-body power|lats,abs|throw
+power|Explosive Push-Up|bodyweight|0|5-8|upper-body power|mid chest,triceps|throw
+power|Explosive Pull-Up|bodyweight|1|3-5|upper-body power|lats,biceps|vertical pull
+power|Farmer Carry|dumbbell|1|20-40|grip|traps,forearms,abs|carry|m
+power|Single-Leg Balance Reach|bodyweight|0|6-10|balance|glutes,abductors|single-leg balance
+power|Sled Push|other|1|15-30|lower-body power|quads,glutes,calves|carry|m
+cardio|Rowing Machine|machine|0|10-20|conditioning|lats,quads|steady state|min
+cardio|Assault Bike|machine|0|10-20|conditioning|quads|intervals|min
+cardio|Stationary Bike|machine|0|20-40|conditioning|quads|steady state|min
+cardio|Incline Treadmill Walk|machine|0|20-40|conditioning|glutes,calves|steady state|min
+cardio|Stair Climber|machine|0|10-20|conditioning|glutes,quads|steady state|min
+cardio|Elliptical|machine|0|20-40|conditioning||steady state|min
+cardio|Running|bodyweight|0|20-40|conditioning|calves|steady state|min
+cardio|Jump Rope|other|0|5-10|conditioning|calves|intervals|min
+cardio|Battle Ropes|other|0|5-10|conditioning|front delts,abs|intervals|min
+cardio|Brisk Walk|bodyweight|0|20-45|conditioning||steady state|min
 `;
 
 const list = (s: string | undefined) => (s ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 function restFor(group: Group, repLow: number): number {
-  if (group === 'core') return 60;
+  if (group === 'core' || group === 'cardio') return 60;
+  if (group === 'power') return 120;
   if (repLow <= 6) return 180;
   if (repLow <= 8) return 150;
   if (repLow <= 10) return 120;
@@ -202,7 +350,7 @@ function restFor(group: Group, repLow: number): number {
 export const LIBRARY: LibExercise[] = RAW.trim()
   .split('\n')
   .map((line) => {
-    const [group, name, equip, mult, reps, primary, secondary, angles] = line.split('|').map((x) => x.trim());
+    const [group, name, equip, mult, reps, primary, secondary, angles, unit] = line.split('|').map((x) => x.trim());
     const [lo, hi] = (reps ?? '8-12').split('-').map(Number);
     return {
       id: `${group}-${slug(name ?? '')}`,
@@ -217,6 +365,7 @@ export const LIBRARY: LibExercise[] = RAW.trim()
       primary: list(primary),
       secondary: list(secondary),
       angles: list(angles),
+      unit: (unit || 'reps') as RepUnit,
     };
   });
 

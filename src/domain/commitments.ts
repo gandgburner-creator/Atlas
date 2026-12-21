@@ -84,10 +84,16 @@ export const SECTIONS: { id: Section; label: string }[] = [
 // it); `letter` gates the weekly letter on Progress. All default off, per
 // the reduced scope; every one is a toggle in Settings.
 
-export type ModuleKey = 'work' | 'craft' | 'life' | 'photos' | 'insight' | 'letter';
+export type ModuleKey = 'sleep' | 'body' | 'work' | 'craft' | 'life' | 'photos' | 'insight' | 'letter';
 
 export interface ModuleFlags {
+  /** The sleep ramp, the daily rings and checklist, and sleep on Progress. */
+  sleep: boolean;
+  /** Body composition: the figure, stage dates and the weight plan. */
+  body: boolean;
   work: boolean;
+  /** Retired: craft and life were removed. Kept so stored flags still parse;
+   * always read as off. Their logged data stays in the database untouched. */
   craft: boolean;
   life: boolean;
   photos: boolean;
@@ -96,6 +102,8 @@ export interface ModuleFlags {
 }
 
 export const DEFAULT_MODULE_FLAGS: ModuleFlags = {
+  sleep: false,
+  body: false,
   work: false,
   craft: false,
   life: false,
@@ -105,10 +113,10 @@ export const DEFAULT_MODULE_FLAGS: ModuleFlags = {
 };
 
 export const MODULE_DEFS: { id: ModuleKey; label: string; hint: string }[] = [
-  { id: 'work', label: 'work', hint: 'deep work focus timer + hours' },
-  { id: 'craft', label: 'craft', hint: 'craft session timer + pipeline' },
-  { id: 'life', label: 'life', hint: 'rest block + calls' },
+  { id: 'sleep', label: 'sleep & daily rings', hint: 'wake-time ramp, the daily checklist and sleep charts' },
+  { id: 'body', label: 'body', hint: 'weight trend, stages and the old training log, on Progress' },
   { id: 'insight', label: 'body insight', hint: 'composition figure, projection, InBody' },
+  { id: 'work', label: 'work', hint: 'deep work focus timer + hours' },
   { id: 'photos', label: 'photos', hint: 'attach a photo to an InBody reading' },
   { id: 'letter', label: 'the weekly letter', hint: 'a few lines to yourself, on Progress' },
 ];

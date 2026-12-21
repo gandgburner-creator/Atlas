@@ -148,7 +148,7 @@ describe('season and winners', () => {
     expect(season.weeks.length).toBe(2);
     expect(season.wins).toEqual({ ghaith: 1, gaby: 0 }); // week 2 is live, not banked
     expect(season.streak.ghaith).toEqual({ current: 2, best: 2 });
-    expect(season.streak.gaby.best).toBe(1); // only week 2 is perfect
+    expect(season.streak.gaby!.best).toBe(1); // only week 2 is perfect
     expect(season.leader).toBe('ghaith');
     expect(season.cumulative.ghaith).toEqual([137, 274]);
   });

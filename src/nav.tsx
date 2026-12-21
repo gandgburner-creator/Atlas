@@ -8,7 +8,7 @@ import {
 } from 'react';
 
 /**
- * Navigation: five root tabs plus a push stack for detail screens.
+ * Navigation: four root tabs (five with work on) plus a push stack for detail screens.
  *
  * Deliberately not a URL router — the app is a standalone PWA with no
  * shareable URLs and no server. Browser/gesture back is honoured by pushing
@@ -16,7 +16,7 @@ import {
  * drive.
  */
 
-export type Tab = 'today' | 'body' | 'food' | 'work' | 'craft' | 'life' | 'progress' | 'duo';
+export type Tab = 'today' | 'train' | 'food' | 'progress' | 'work';
 
 export type Route =
   | { name: 'sleep' }
@@ -29,7 +29,9 @@ export type Route =
   | { name: 'settings' }
   | { name: 'export' }
   | { name: 'food-editor'; id?: number }
-  | { name: 'plate-editor'; id?: number };
+  | { name: 'plate-editor'; id?: number }
+  | { name: 'body' }
+  | { name: 'add-person' };
 
 interface Nav {
   tab: Tab;

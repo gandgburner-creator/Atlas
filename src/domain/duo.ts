@@ -1,4 +1,5 @@
 import type { DuoCustomSlot, DuoSession, DuoSet, ISODate, Workout } from '../db/schema';
+import { LIBRARY, type RepUnit } from './exerciseLibrary';
 import { addDays, fromISODate, weekStartOf } from './time';
 
 /**
@@ -10,9 +11,11 @@ import { addDays, fromISODate, weekStartOf } from './time';
  * falls at local midnight (Asia/Taipei), not at UTC midnight.
  */
 
-export type Profile = 'ghaith' | 'gaby';
+/** A person's id. The first two were fixed ('ghaith', 'gaby'); anyone added later gets a generated id. */
+export type Profile = string;
+/** The original couple, kept for their seeds and their legacy program. */
 export const PROFILES: Profile[] = ['ghaith', 'gaby'];
-export const PROFILE_NAME: Record<Profile, string> = { ghaith: 'Ghaith', gaby: 'Gaby' };
+export const PROFILE_NAME: Record<string, string> = { ghaith: 'Ghaith', gaby: 'Gaby' };
 
 export type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'sat';
 export const DAY_KEYS: DayKey[] = ['mon', 'tue', 'wed', 'thu', 'sat'];
@@ -24,7 +27,8 @@ const DAY_OFFSET: Record<DayKey, number> = { mon: 0, tue: 1, wed: 2, thu: 3, sat
 
 export const SEASON_1_START: ISODate = '2026-10-19';
 export const SEED_DATE: ISODate = '2026-10-12';
-export const SEED_BODYWEIGHT: Record<Profile, number> = { ghaith: 100, gaby: 49 };
+export const SEED_BODYWEIGHT: Record<string, number> = { ghaith: 100, gaby: 49 };
+export const DEFAULT_BODYWEIGHT = 70;
 
 export const SESSION_TARGET_MIN = 45;
 export const SESSION_WARN_MIN = 40;
@@ -51,6 +55,14 @@ export interface SlotDef {
   bodyweight?: boolean;
   alts: AltDef[];
   cue?: { profile: Profile; text: string };
+  /** What a rep means here: reps (default), seconds, metres or minutes. */
+  unit?: RepUnit;
+  /** Library entry, for the muscle chart. */
+  libId?: string;
+  /** Exercises sharing a letter are done as a superset. */
+  group?: string;
+  /** A coaching note shown under the name ("stop just before 90°"). */
+  note?: string;
 }
 
 const KNEE_CUE = {
@@ -221,6 +233,10 @@ export interface ResolvedSlot {
   step: number;
   cue?: string;
   alts: AltDef[];
+  unit: RepUnit;
+  group?: string;
+  note?: string;
+  libId?: string;
 }
 
 export function resolveSlot(s: SlotDef, prefs: DuoPrefs, profile: Profile): ResolvedSlot {
@@ -240,6 +256,10 @@ export function resolveSlot(s: SlotDef, prefs: DuoPrefs, profile: Profile): Reso
     step: prefs.steps[s.id] ?? defaultStep(s.name),
     cue: s.cue && s.cue.profile === profile ? s.cue.text : undefined,
     alts: s.alts,
+    unit: s.unit ?? 'reps',
+    group: s.group,
+    note: s.note,
+    libId: a ? undefined : s.libId,
   };
 }
 
@@ -265,7 +285,7 @@ export function dateOfDay(weekStart: ISODate, day: DayKey): ISODate {
   return addDays(weekStart, DAY_OFFSET[day]);
 }
 
-export const sessionKey = (p: Profile, weekStart: ISODate, day: DayKey) =>
+export const sessionKey = (p: Profile, weekStart: ISODate, day: string) =>
   `${p}:${weekStart}:${day}`;
 
 // ── Load, volume, e1RM ────────────────────────────────────────────────────
@@ -287,13 +307,21 @@ export interface SessionStats {
 
 export const toSlot = (c: DuoCustomSlot): SlotDef => ({
   id: c.id, name: c.name, sets: c.sets, repLow: c.repLow, repHigh: c.repHigh,
-  rest: c.rest, mult: c.mult, bodyweight: c.bodyweight, alts: [],
+  rest: c.rest, mult: c.mult, bodyweight: c.bodyweight, alts: [], libId: c.libId, unit: c.unit,
 });
 
-/** The exercises a session is made of: the program's day, or the custom pick. */
-export function planOf(s: Pick<DuoSession, 'day' | 'customName' | 'customPlan' | 'weekStart'>): { title: string; slots: SlotDef[] } {
+const isLegacyDay = (d: string): d is DayKey => (DAY_KEYS as string[]).includes(d);
+
+/**
+ * The exercises a session is made of: the plan it snapshotted when it was
+ * started, or (sessions from before snapshots) the couple program of its week,
+ * or the custom pick.
+ */
+export function planOf(s: Pick<DuoSession, 'day' | 'customName' | 'customPlan' | 'weekStart' | 'plan'>): { title: string; slots: SlotDef[] } {
   if (s.day === 'custom') return { title: s.customName || 'Custom workout', slots: (s.customPlan ?? []).map(toSlot) };
-  return programFor(s.weekStart)[s.day];
+  if (s.plan) return s.plan;
+  if (isLegacyDay(s.day)) return programFor(s.weekStart)[s.day];
+  return { title: 'Workout', slots: [] };
 }
 
 export function sessionStats(s: DuoSession, deloadWeek: boolean): SessionStats {
@@ -312,15 +340,19 @@ export function sessionStats(s: DuoSession, deloadWeek: boolean): SessionStats {
     const ex = s.exercises.find((e) => e.slotId === sl.id);
     if (!ex) continue;
     const { mult, bodyweight } = metaFor(sl, ex.name);
+    // Seconds, metres and minutes are not reps: they count as sets done but
+    // add nothing to kg × reps volume.
+    const timed = (sl.unit ?? 'reps') !== 'reps';
     for (const set of ex.sets.slice(0, p)) {
       if (!set) continue;
       done += 1;
-      volume += loadOf(set.weight, bodyweight, s.bodyweight) * set.reps * mult;
+      if (!timed) volume += loadOf(set.weight, bodyweight, s.bodyweight) * set.reps * mult;
     }
   }
   // Added exercises are extra work: they count in volume (it is real load
   // moved) but not in sets, completion or points, which come from the plan.
   for (const x of s.extras ?? []) {
+    if ((x.unit ?? 'reps') !== 'reps') continue;
     const ex = s.exercises.find((e) => e.slotId === x.id);
     for (const set of ex?.sets ?? []) {
       if (set) volume += loadOf(set.weight, Boolean(x.bodyweight), s.bodyweight) * set.reps * x.mult;
@@ -379,7 +411,7 @@ for (const [canon, olds] of Object.entries(LEGACY_ALIASES)) {
   REVERSE.set(norm(canon), canon);
   for (const o of olds) REVERSE.set(norm(o), canon);
 }
-const BW_NAMES = new Set<string>();
+const BW_NAMES = new Set<string>(LIBRARY.filter((e) => e.bodyweight).map((e) => e.name));
 for (const d of DAY_KEYS) {
   for (const s of [...PROGRAM_V1[d].slots, ...DUO_PROGRAM[d].slots]) {
     if (s.bodyweight) BW_NAMES.add(s.name);
@@ -397,6 +429,8 @@ export function buildHistory(
   legacy: Workout[],
   excludeKey: string | undefined,
   fallbackBodyweight: number,
+  /** Whose the pre-program training log is: the phone's owner. */
+  legacyOwner: Profile = 'ghaith',
 ): HistEntry[] {
   const out: HistEntry[] = [];
   for (const s of sessions) {
@@ -411,13 +445,13 @@ export function buildHistory(
         // Only the program's own slots (mon-1...) mean "the same place in the
         // week" from session to session. Custom (c1) and added (x1) ids are
         // reused for different exercises, so they must never match.
-        slotId: /^[a-z]{3}-\d$/.test(ex.slotId) ? ex.slotId : undefined,
+        slotId: /^[cx]\d+$/.test(ex.slotId) ? undefined : ex.slotId,
         sets: sets.map((x) => ({ weight: x.weight, reps: x.reps, load: loadOf(x.weight, bw, s.bodyweight) })),
       });
     }
   }
-  // Everything logged before the two-person program belongs to Ghaith.
-  if (profile === 'ghaith') {
+  // Everything logged before the two-person program belongs to the phone's owner.
+  if (profile === legacyOwner) {
     for (const w of legacy) {
       if (w.status === 'in_progress') continue;
       for (const ex of w.exercises) {
@@ -469,6 +503,13 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Double progression. */
 export function targetFor(last: HistEntry | undefined, r: ResolvedSlot): Target {
+  if (r.unit !== 'reps') {
+    const u = r.unit === 'sec' ? 's' : r.unit === 'm' ? ' m' : ' min';
+    if (!last) return { weight: null, label: `first time: aim for ${r.repLow}–${r.repHigh}${u}` };
+    const w = Math.max(...last.sets.map((s) => s.weight));
+    const best = Math.max(...last.sets.map((s) => s.reps));
+    return { weight: w || null, label: `${w ? `${w} kg, ` : ''}beat ${best}${u}` };
+  }
   if (!last) return { weight: null, label: 'first time: pick a weight you can do clean' };
   const w = Math.max(...last.sets.map((s) => s.weight));
   const allTop = last.sets.every((s) => s.reps >= r.repHigh);
@@ -528,7 +569,19 @@ export interface WeekScore {
   completionPct: number;
 }
 
-export function weekScore(all: DuoSession[], deload: boolean): WeekScore {
+/** A program day as scoring needs it. */
+export interface ScoredDay {
+  id: string;
+  slots: SlotDef[];
+}
+
+/** The couple program's days for a week, the default when no program is given. */
+export function legacyDays(weekStart?: string): ScoredDay[] {
+  const prog = programFor(weekStart);
+  return DAY_KEYS.map((d) => ({ id: d, slots: prog[d].slots }));
+}
+
+export function weekScore(all: DuoSession[], deload: boolean, programDays?: ScoredDay[]): WeekScore {
   let sets = 0;
   let sessionsComplete = 0;
   let volume = 0;
@@ -543,11 +596,13 @@ export function weekScore(all: DuoSession[], deload: boolean): WeekScore {
     if (st.complete) sessionsComplete += 1;
   }
   // The week's plan, less anything dropped from a session that was started.
-  const planned = DAY_KEYS.reduce((n, d) => {
-    const s = sessions.find((x) => x.day === d);
-    return n + (s ? sessionStats(s, deload).planned : dayPlannedSets(d, deload, sessions[0]?.weekStart));
+  const days = programDays ?? legacyDays(sessions[0]?.weekStart);
+  const planned = days.reduce((n, d) => {
+    const s = sessions.find((x) => x.day === d.id);
+    return n + (s ? sessionStats(s, deload).planned : d.slots.reduce((m, sl) => m + plannedSets(sl.sets, deload), 0));
   }, 0);
-  const perfect = sessionsComplete === DAY_KEYS.length;
+  const done = days.filter((d) => sessions.some((x) => x.day === d.id && sessionStats(x, deload).complete)).length;
+  const perfect = days.length > 0 && done === days.length;
   return {
     sets,
     planned,
@@ -570,6 +625,7 @@ export interface WeekRow {
 export interface Season {
   started: boolean;
   startsOn: ISODate;
+  profiles: Profile[];
   weeks: WeekRow[];
   wins: Record<Profile, number>;
   points: Record<Profile, number>;
@@ -578,11 +634,19 @@ export interface Season {
   cumulative: Record<Profile, number[]>;
 }
 
+/** Most points wins; relative volume breaks a tie; a full tie (or nobody training) has no winner. */
+export function winnerOf(scores: Record<Profile, WeekScore>): Profile | null {
+  const rows = Object.entries(scores).filter(([, s]) => s.points > 0);
+  if (!rows.length) return null;
+  rows.sort(([, a], [, b]) => b.points - a.points || b.relVolume - a.relVolume);
+  const [first, second] = rows;
+  if (second && second[1].points === first![1].points && second[1].relVolume === first![1].relVolume) return null;
+  return first![0];
+}
+
+/** Two-person form, kept for the original challenge: a = Ghaith, b = Gaby. */
 export function weekWinner(a: WeekScore, b: WeekScore): Profile | null {
-  if (a.points === 0 && b.points === 0) return null;
-  if (a.points !== b.points) return a.points > b.points ? 'ghaith' : 'gaby';
-  if (a.relVolume !== b.relVolume) return a.relVolume > b.relVolume ? 'ghaith' : 'gaby';
-  return null;
+  return winnerOf({ ghaith: a, gaby: b });
 }
 
 function runs(flags: { perfect: boolean; ended: boolean }[]): { current: number; best: number } {
@@ -606,38 +670,48 @@ export function buildSeason(
   seasonStart: ISODate,
   today: ISODate,
   deloadWeeks: string[],
+  profiles: Profile[] = PROFILES,
+  /** Each person's program days for a week; the couple program when absent. */
+  daysFor?: (p: Profile, weekStart: ISODate) => ScoredDay[] | undefined,
 ): Season {
   const thisWeek = weekStartOf(today);
   const first = weekStartOf(seasonStart);
   const weeks: WeekRow[] = [];
   for (let w = first; w <= thisWeek; w = addDays(w, 7)) {
-    const scores = {} as Record<Profile, WeekScore>;
-    for (const p of PROFILES) {
+    const scores: Record<Profile, WeekScore> = {};
+    for (const p of profiles) {
       scores[p] = weekScore(
         sessions.filter((s) => s.profile === p && s.weekStart === w),
         deloadWeeks.includes(w),
+        daysFor?.(p, w),
       );
     }
-    weeks.push({ weekStart: w, ended: w < thisWeek, scores, winner: weekWinner(scores.ghaith, scores.gaby) });
+    weeks.push({ weekStart: w, ended: w < thisWeek, scores, winner: winnerOf(scores) });
   }
-  const wins: Record<Profile, number> = { ghaith: 0, gaby: 0 };
-  const points: Record<Profile, number> = { ghaith: 0, gaby: 0 };
-  const cumulative: Record<Profile, number[]> = { ghaith: [], gaby: [] };
+  const wins: Record<Profile, number> = {};
+  const points: Record<Profile, number> = {};
+  const cumulative: Record<Profile, number[]> = {};
+  const streak: Record<Profile, { current: number; best: number }> = {};
+  for (const p of profiles) {
+    wins[p] = 0;
+    points[p] = 0;
+    cumulative[p] = [];
+  }
   for (const row of weeks) {
-    if (row.ended && row.winner) wins[row.winner] += 1;
-    for (const p of PROFILES) {
-      points[p] += row.scores[p].points;
-      cumulative[p].push(points[p]);
+    if (row.ended && row.winner) wins[row.winner] = (wins[row.winner] ?? 0) + 1;
+    for (const p of profiles) {
+      points[p]! += row.scores[p]!.points;
+      cumulative[p]!.push(points[p]!);
     }
   }
-  const streak = {
-    ghaith: runs(weeks.map((r) => ({ perfect: r.scores.ghaith.perfect, ended: r.ended }))),
-    gaby: runs(weeks.map((r) => ({ perfect: r.scores.gaby.perfect, ended: r.ended }))),
-  };
-  let leader: Profile | null = null;
-  if (wins.ghaith !== wins.gaby) leader = wins.ghaith > wins.gaby ? 'ghaith' : 'gaby';
-  else if (points.ghaith !== points.gaby) leader = points.ghaith > points.gaby ? 'ghaith' : 'gaby';
-  return { started: today >= first, startsOn: first, weeks, wins, points, streak, leader, cumulative };
+  for (const p of profiles) streak[p] = runs(weeks.map((r) => ({ perfect: r.scores[p]!.perfect, ended: r.ended })));
+  const ranked = [...profiles].sort((a, b) => wins[b]! - wins[a]! || points[b]! - points[a]!);
+  const [top, next] = ranked;
+  const leader =
+    top && (!next || wins[top] !== wins[next] || points[top] !== points[next]) && (wins[top]! > 0 || points[top]! > 0)
+      ? top
+      : null;
+  return { started: today >= first, startsOn: first, profiles, weeks, wins, points, streak, leader, cumulative };
 }
 
 /** Monday a "New season" should start on: today if it is Monday, else next Monday. */
