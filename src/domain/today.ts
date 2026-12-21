@@ -8,6 +8,7 @@ import {
 import type { CommitmentId } from './commitments';
 import { passRestDays, sessionFor } from './training';
 import { fromISODate } from './time';
+import { getOwner } from '../db/duo';
 
 /**
  * Resolves which commitments are DONE today, from raw logs only. Done-ness
@@ -37,7 +38,8 @@ export async function summariseDay(date: ISODate): Promise<DaySummary> {
     await Promise.all([
       db.sleepLogs.get(date),
       db.weightLogs.get(date),
-      db.foodLogs.where('date').equals(date).toArray(),
+      // The phone owner's food only: other people logged here have their own day.
+      db.foodLogs.where('date').equals(date).filter((r) => !r.profile || r.profile === getOwner()).toArray(),
       db.workouts.where('date').equals(date).toArray(),
       db.lifeLogs.get(date),
       getCalorieTarget(),

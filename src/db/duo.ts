@@ -1,14 +1,16 @@
 import { db, type DuoCustomSlot, type DuoSession, type DuoSet, type DuoWeight, type ISODate } from './schema';
 import {
+  DEFAULT_BODYWEIGHT,
   EMPTY_PREFS,
   SEASON_1_START,
   SEED_BODYWEIGHT,
   SEED_DATE,
   sessionKey,
-  type DayKey,
   type DuoPrefs,
   type Profile,
+  type SlotDef,
 } from '../domain/duo';
+import { getProfiles } from './profiles';
 
 // ── Change events (the sync layer listens; nothing else needs to) ─────────
 
@@ -33,8 +35,7 @@ const PROFILE_KEY = 'atlas.profile';
 
 export function getStoredProfile(): Profile | null {
   try {
-    const v = localStorage.getItem(PROFILE_KEY);
-    return v === 'ghaith' || v === 'gaby' ? v : null;
+    return localStorage.getItem(PROFILE_KEY) || null;
   } catch {
     return null;
   }
@@ -50,7 +51,7 @@ const OWNER_KEY = 'atlas.owner';
 export function getOwner(): Profile {
   try {
     const v = localStorage.getItem(OWNER_KEY);
-    if (v === 'ghaith' || v === 'gaby') return v;
+    if (v) return v;
   } catch {
     /* fall through */
   }
@@ -75,15 +76,17 @@ export function storeProfile(p: Profile): void {
 export async function ensureDuoSeed(): Promise<void> {
   if (!getStoredProfile()) return; // nobody chosen yet; seeded right after the gate
   const owner = getOwner();
+  // Only the original couple had seed weights; anyone else starts from their own first weigh-in.
+  if (owner !== 'ghaith' && owner !== 'gaby') return;
   const other: Profile = owner === 'ghaith' ? 'gaby' : 'ghaith';
   await db.transaction('rw', db.weightLogs, db.duoWeights, async () => {
     if ((await db.weightLogs.count()) === 0) {
       const now = Date.now();
-      await db.weightLogs.put({ date: SEED_DATE, kg: SEED_BODYWEIGHT[owner], createdAt: now, updatedAt: now });
+      await db.weightLogs.put({ date: SEED_DATE, kg: SEED_BODYWEIGHT[owner]!, createdAt: now, updatedAt: now });
     }
     const k = `${other}:${SEED_DATE}`;
     if (!(await db.duoWeights.get(k))) {
-      await db.duoWeights.put({ key: k, profile: other, date: SEED_DATE, kg: SEED_BODYWEIGHT[other], updatedAt: Date.now() });
+      await db.duoWeights.put({ key: k, profile: other, date: SEED_DATE, kg: SEED_BODYWEIGHT[other]!, updatedAt: Date.now() });
     }
   });
 }
@@ -98,7 +101,10 @@ export async function weightSeries(p: Profile): Promise<{ date: ISODate; kg: num
 /** Latest log on or before `date`; before the first log, the first log. */
 export async function bodyweightOn(p: Profile, date: ISODate): Promise<number> {
   const all = await weightSeries(p);
-  if (!all.length) return SEED_BODYWEIGHT[p];
+  if (!all.length) {
+    const def = (await getProfiles()).find((x) => x.id === p);
+    return def?.bodyweight ?? SEED_BODYWEIGHT[p] ?? DEFAULT_BODYWEIGHT;
+  }
   let pick = all[0]!;
   for (const w of all) if (w.date <= date) pick = w;
   return pick.kg;
@@ -117,13 +123,18 @@ export async function logBodyweight(p: Profile, date: ISODate, kg: number): Prom
 
 // ── Sessions ──────────────────────────────────────────────────────────────
 
-/** Open the week's session for a day, or return the one that exists. */
+/**
+ * Open the week's session for a program day, or return the one that exists.
+ * `plan` is the day as it applies this week; it is stored with the session so
+ * a later edit to the program never changes what this session was.
+ */
 export async function startDuoSession(
   profile: Profile,
   weekStart: ISODate,
-  day: DayKey,
+  day: string,
   date: ISODate,
   deload: boolean,
+  plan?: { title: string; slots: SlotDef[] },
 ): Promise<DuoSession> {
   const key = sessionKey(profile, weekStart, day);
   const bodyweight = await bodyweightOn(profile, date);
@@ -131,7 +142,7 @@ export async function startDuoSession(
     const existing = await db.duoSessions.get(key);
     if (existing) return existing;
     const s: DuoSession = {
-      key, profile, weekStart, day, date, bodyweight,
+      key, profile, weekStart, day, date, bodyweight, ...(plan ? { plan } : {}),
       exercises: [], deload, status: 'in_progress', startedAt: Date.now(), updatedAt: Date.now(),
     };
     await db.duoSessions.put(s);

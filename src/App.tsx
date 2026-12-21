@@ -11,34 +11,34 @@ import {
   setTutorialSeen,
 } from './db/config';
 import { ensureDuoSeed, getStoredProfile, startSyncIfLinked, storeProfile } from './db/duo';
-import { seedFoodDatabase } from './db/foods';
-import { PROFILE_NAME, PROFILES, type Profile } from './domain/duo';
+import { seedFoodDatabase, seedFoodLibrary } from './db/foods';
+import { ensureProfiles } from './db/profiles';
+import type { Profile } from './domain/duo';
 import { DEFAULT_MODULE_FLAGS, type ModuleFlags } from './domain/commitments';
 import type { RampConfig } from './domain/ramp';
 import { todayISO } from './domain/time';
 import { NavProvider, useNav, type Tab } from './nav';
 import { BodyScreen } from './screens/Body';
-import { CraftScreen } from './screens/Craft';
 import { ExportScreen } from './screens/Export';
 import { FoodScreen } from './screens/Food';
 import { FoodEditorScreen } from './screens/FoodEditor';
-import { DuoScreen } from './screens/Duo';
-import { Home } from './screens/Home';
-import { ProfileGate } from './screens/ProfileGate';
 import { PlateEditorScreen } from './screens/PlateEditor';
 import { InBodyDetail, InBodyForm } from './screens/InBody';
-import { LifeScreen } from './screens/Life';
-import { Onboarding } from './screens/Onboarding';
-import { Progress } from './screens/Progress';
+import { Progress } from './screens/ProgressTab';
 import { Projection } from './screens/Projection';
 import { Settings } from './screens/Settings';
 import { Today as SleepToday } from './screens/Today';
+import { TodayTab } from './screens/TodayTab';
+import { TrainScreen } from './screens/Train';
 import { Tutorial } from './screens/Tutorial';
 import { TrainingHistory } from './screens/TrainingHistory';
 import { TrainingLog } from './screens/TrainingLog';
 import { TrainingSession } from './screens/TrainingSession';
+import { Welcome } from './screens/Welcome';
 import { WorkScreen } from './screens/Work';
 import { PushHeader } from './components/Chrome';
+import { colorOf } from './db/profiles';
+import { useProfiles } from './screens/train/ui';
 
 /**
  * Keeps "today" honest across a midnight rollover — the app is likely to be
@@ -72,31 +72,30 @@ interface TabDef {
 
 const TABS: TabDef[] = [
   { id: 'today', icon: 'home', label: 'today' },
-  { id: 'body', icon: 'body', label: 'body' },
+  { id: 'train', icon: 'lift', label: 'train' },
   { id: 'food', icon: 'food', label: 'food' },
-  { id: 'duo', icon: 'lift', label: 'train' },
-  { id: 'work', icon: 'work', label: 'work', module: 'work' },
-  { id: 'craft', icon: 'craft', label: 'craft', module: 'craft' },
-  { id: 'life', icon: 'life', label: 'life', module: 'life' },
   { id: 'progress', icon: 'board', label: 'progress' },
+  { id: 'work', icon: 'work', label: 'work', module: 'work' },
 ];
 
-/** Quick switch between the two people, shown on every screen. */
+/** Whose app this is right now, shown on every tab. Hidden with only one person. */
 function ProfileSwitch({ profile, onChange }: { profile: Profile; onChange: (p: Profile) => void }) {
+  const profiles = useProfiles();
+  if (profiles.length < 2) return null;
   return (
-    <div className="flex items-center justify-end gap-1 pt-2" role="group" aria-label="profile">
-      {PROFILES.map((p) => (
+    <div className="flex flex-wrap items-center justify-end gap-x-1 pt-2" role="group" aria-label="profile">
+      {profiles.map((p) => (
         <button
-          key={p}
-          onClick={() => onChange(p)}
-          aria-pressed={p === profile}
-          className="hand px-3 py-1 text-[17px]"
+          key={p.id}
+          onClick={() => onChange(p.id)}
+          aria-pressed={p.id === profile}
+          className="hand px-2.5 py-1 text-[17px]"
           style={{
-            color: p === profile ? 'var(--ink)' : 'var(--ink-faint)',
-            textDecoration: p === profile ? 'underline' : 'none',
+            color: p.id === profile ? colorOf(p) : 'var(--ink-faint)',
+            textDecoration: p.id === profile ? 'underline' : 'none',
           }}
         >
-          {PROFILE_NAME[p]}
+          {p.name}
         </button>
       ))}
     </div>
@@ -111,7 +110,7 @@ function Shell({
   onRampChange,
   onReplayTutorial,
 }: {
-  ramp: RampConfig;
+  ramp: RampConfig | null;
   profile: Profile;
   onProfile: (p: Profile) => void;
   today: string;
@@ -120,22 +119,16 @@ function Shell({
 }) {
   const nav = useNav();
 
-  // Rest days pass at the day boundary. Routed through the same serialized
-  // queue as every other training-state write (see db/config.ts) so this
-  // can never race with a "Finish session" tap and compound into more than
-  // one step of pointer movement.
+  // Rest days of the old training log pass at the day boundary, as before.
   useEffect(() => {
     void autoPassRestDays(today);
   }, [today]);
 
   // Live so a flag flipped in Settings hides/shows tabs immediately.
   const moduleFlags = useLiveQuery(getModuleFlags, [], DEFAULT_MODULE_FLAGS);
-  // Every phone is a full Atlas for its owner (sleep, work, food and the
-  // rest stay private to that phone). Only the couple workout is shared.
   const visibleTabs = TABS.filter((t) => !t.module || moduleFlags[t.module]);
 
-  // A tab switched off from under the user (Settings, another tab) lands
-  // them back on Today rather than showing a bottom nav with no selection.
+  // A tab switched off from under the user lands them back on Today.
   useEffect(() => {
     if (!visibleTabs.some((t) => t.id === nav.tab)) nav.setTab('today');
   }, [visibleTabs, nav]);
@@ -147,7 +140,7 @@ function Shell({
       <main className="pt-safe flex-1 pb-8">
         {!pushed && <ProfileSwitch profile={profile} onChange={onProfile} />}
         {pushed ? (
-          pushed.name === 'sleep' ? (
+          pushed.name === 'sleep' && ramp ? (
             <div>
               <PushHeader title="sleep" />
               <SleepToday ramp={ramp} today={today} onRampChange={onRampChange} />
@@ -170,6 +163,13 @@ function Shell({
             <FoodEditorScreen id={pushed.id} />
           ) : pushed.name === 'plate-editor' ? (
             <PlateEditorScreen id={pushed.id} />
+          ) : pushed.name === 'body' ? (
+            <div>
+              <PushHeader title="body" />
+              <BodyScreen today={today} moduleFlags={moduleFlags} embedded />
+            </div>
+          ) : pushed.name === 'add-person' ? (
+            <Welcome mode="add" today={today} onDone={() => nav.pop()} onCancel={() => nav.pop()} />
           ) : (
             <Settings
               ramp={ramp}
@@ -179,21 +179,15 @@ function Shell({
             />
           )
         ) : nav.tab === 'today' ? (
-          <Home ramp={ramp} today={today} />
-        ) : nav.tab === 'duo' ? (
-          <DuoScreen today={today} profile={profile} />
-        ) : nav.tab === 'body' ? (
-          <BodyScreen today={today} moduleFlags={moduleFlags} />
+          <TodayTab today={today} profile={profile} ramp={ramp} onRampReady={onRampChange} />
+        ) : nav.tab === 'train' ? (
+          <TrainScreen today={today} profile={profile} />
         ) : nav.tab === 'food' ? (
-          <FoodScreen today={today} />
+          <FoodScreen today={today} profile={profile} />
         ) : nav.tab === 'work' ? (
           <WorkScreen today={today} />
-        ) : nav.tab === 'craft' ? (
-          <CraftScreen today={today} />
-        ) : nav.tab === 'life' ? (
-          <LifeScreen today={today} />
         ) : (
-          <Progress ramp={ramp} today={today} moduleFlags={moduleFlags} />
+          <Progress ramp={ramp} today={today} moduleFlags={moduleFlags} profile={profile} />
         )}
       </main>
 
@@ -240,6 +234,7 @@ export default function App() {
   const [loaded, setLoaded] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(getStoredProfile);
   const today = useToday();
+  const profiles = useProfiles();
 
   function chooseProfile(p: Profile) {
     storeProfile(p);
@@ -250,7 +245,14 @@ export default function App() {
   useEffect(() => {
     // cleanupEmptySessions runs before anything renders, so it can never
     // race a session the user is actually in the middle of logging.
-    Promise.all([getRamp(), getTutorialSeen(), seedFoodDatabase(), cleanupEmptySessions(), ensureDuoSeed()])
+    Promise.all([
+      getRamp(),
+      getTutorialSeen(),
+      seedFoodDatabase().then(seedFoodLibrary),
+      cleanupEmptySessions(),
+      ensureDuoSeed(),
+      ensureProfiles(getStoredProfile()),
+    ])
       .then(([r, seen]) => {
         setRamp(r ?? null);
         setTutorialDone(seen);
@@ -268,14 +270,13 @@ export default function App() {
     setTutorialDone(true);
   }
 
-  // First run reads: intro → set the ramp → the app. Replaying the intro from
-  // Settings drops back in here and lands on the app, since the ramp exists.
-  const screen = !profile ? (
-    <ProfileGate onPick={chooseProfile} />
-  ) : !tutorialDone ? (
+  // A phone with nobody on it meets the welcome flow; a returning phone goes
+  // straight in. The old intro only replays on request (Settings).
+  const known = profile !== null && (profiles.length === 0 || profiles.some((p) => p.id === profile));
+  const screen = !profile || !known ? (
+    <Welcome mode="first" today={today} onDone={chooseProfile} />
+  ) : !tutorialDone && ramp ? (
     <Tutorial onDone={finishTutorial} />
-  ) : !ramp ? (
-    <Onboarding onReady={setRamp} />
   ) : null;
 
   return (
@@ -287,7 +288,7 @@ export default function App() {
         </div>
       ) : (
         <Shell
-          ramp={ramp as RampConfig}
+          ramp={ramp}
           profile={profile as Profile}
           onProfile={chooseProfile}
           today={today}

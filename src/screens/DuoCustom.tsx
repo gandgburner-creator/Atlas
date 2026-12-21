@@ -13,6 +13,7 @@ import {
   type Group,
 } from '../domain/exerciseLibrary';
 import { weekStartFor, type Profile } from '../domain/duo';
+import { libByName, unitLabel } from '../domain/program';
 
 const fmt = (n: number) => String(Math.round(n * 10) / 10);
 
@@ -35,15 +36,23 @@ function Pill({ on, onClick, children }: { on: boolean; onClick: () => void; chi
  * for supporting work) and the angles of attack, plus what is still missing
  * for each body part in it. Descriptive only: a gap is a prompt, not a fault.
  */
-export function HitChart({ plan }: { plan: DuoCustomSlot[] }) {
+export function HitChart({
+  plan,
+  title = 'what this hits',
+  note,
+}: {
+  plan: { libId?: string; sets: number; name: string }[];
+  title?: string;
+  note?: string;
+}) {
   const cov = useMemo(
-    () => analyze(plan.map((p) => ({ libId: p.libId ?? '', sets: p.sets }))),
+    () => analyze(plan.map((p) => ({ libId: p.libId ?? libByName(p.name)?.id ?? '', sets: p.sets }))),
     [plan],
   );
   if (cov.muscles.length === 0) {
     return (
       <SketchCard filter="rough2" className="px-4 py-4">
-        <span className="hand text-[24px]">what this hits</span>
+        <span className="hand text-[24px]">{title}</span>
         <p className="caption mt-1">Add exercises and the muscles and angles they cover show up here.</p>
       </SketchCard>
     );
@@ -53,9 +62,9 @@ export function HitChart({ plan }: { plan: DuoCustomSlot[] }) {
   let lastGroup = '';
   return (
     <SketchCard className="px-4 pt-4 pb-4">
-      <span className="hand text-[26px]">what this hits</span>
+      <span className="hand text-[26px]">{title}</span>
       <p className="caption">
-        Solid is the main work; faded is what supporting muscles pick up (half credit).
+        {note ?? 'Solid is the main work; faded is what supporting muscles pick up (half credit).'}
       </p>
 
       <div className="mt-3 flex flex-col gap-1.5">
@@ -189,7 +198,7 @@ export function ExerciseBrowser({
                   <div className="min-w-0">
                     <span className="hand block text-[22px] leading-tight">{e.name}</span>
                     <p className="caption">
-                      {e.equip} · {e.repLow}–{e.repHigh} reps
+                      {e.equip} · {e.repLow}–{e.repHigh} {unitLabel(e.unit)}
                     </p>
                     <p className="text-[13px] leading-snug">
                       <span className="font-semibold">{e.primary.join(', ')}</span>
@@ -256,7 +265,7 @@ export function CustomBuilder({
     const n = plan.reduce((m, p) => Math.max(m, Number(p.id.slice(1)) || 0), 0) + 1;
     setPlan([
       ...plan,
-      { id: `c${n}`, name: e.name, sets: 3, repLow: e.repLow, repHigh: e.repHigh, rest: e.rest, mult: e.mult, bodyweight: e.bodyweight, libId: e.id },
+      { id: `c${n}`, name: e.name, sets: 3, repLow: e.repLow, repHigh: e.repHigh, rest: e.rest, mult: e.mult, bodyweight: e.bodyweight, libId: e.id, ...(e.unit !== 'reps' ? { unit: e.unit } : {}) },
     ]);
     setSaved(false);
   }

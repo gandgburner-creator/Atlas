@@ -25,7 +25,7 @@ import {
 import type { RampConfig } from '../domain/ramp';
 import { shouldShowExportReminder } from '../domain/reminder';
 import { formatHours, summariseDay } from '../domain/today';
-import { formatDayLabel, formatWeekday, weekStartOf } from '../domain/time';
+import { formatDayLabel, weekStartOf } from '../domain/time';
 import { useNav, type Tab } from '../nav';
 
 interface Props {
@@ -47,25 +47,26 @@ const ITEM_ICON: Record<CommitmentId, IconName> = {
 /** Where one tap on a checklist row lands. */
 const ITEM_TAB: Record<CommitmentId, Tab> = {
   wake_time: 'today',
-  training_log: 'body',
-  weight_log: 'body',
+  training_log: 'train',
+  weight_log: 'today',
   nutrition: 'food',
-  rest_block: 'life',
-  calls: 'life',
+  rest_block: 'today',
+  calls: 'today',
   focus_hours: 'work',
-  craft_hours: 'craft',
+  craft_hours: 'today',
 };
 
 /** Where a tap on a ring lands — train/rest live where they always did;
  * fuel goes to Food, the more frequent of its two halves. */
 const RING_TAB: Record<Section, Tab> = {
-  train: 'body',
+  train: 'train',
   rest: 'today',
   fuel: 'food',
   other: 'today',
 };
 
-export function Home({ ramp, today }: Props) {
+/** The sleep module's daily rings and checklist, shown inside Today. */
+export function DailyRings({ ramp, today }: Props) {
   const nav = useNav();
   const [discarding, setDiscarding] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -132,7 +133,7 @@ export function Home({ ramp, today }: Props) {
 
   function open(c: ResolvedCommitment) {
     if (c.id === 'wake_time') nav.push({ name: 'sleep' });
-    else if (c.id === 'training_log') nav.push({ name: 'training-log' });
+    else if (c.id === 'training_log') nav.setTab('train');
     else nav.setTab(ITEM_TAB[c.id]);
   }
 
@@ -159,19 +160,7 @@ export function Home({ ramp, today }: Props) {
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex items-baseline justify-between gap-3">
-        <div className="flex items-baseline gap-2.5">
-          <h1 className="hand text-[40px]">{formatWeekday(today)}</h1>
-          <span className="tnum caption">{formatDayLabel(today)}</span>
-        </div>
-        <button
-          onClick={() => nav.push({ name: 'settings' })}
-          aria-label="Settings"
-          className="flex h-12 w-12 items-center justify-center text-[var(--ink-muted)]"
-        >
-          <Icon name="settings" size={22} />
-        </button>
-      </header>
+      <span className="hand -mb-3 text-[26px]">sleep & daily rings</span>
 
       {/* Three rings: train, rest, fuel. Greyed = nothing scheduled, never a failure. */}
       <SketchCard className="px-3 pt-5 pb-4">

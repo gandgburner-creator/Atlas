@@ -26,9 +26,12 @@ import { WeightChart } from './WeightChart';
 interface Props {
   today: string;
   moduleFlags: ModuleFlags;
+  /** Opened from Progress under its own header: no tab header, and the old
+   * training queue gives way to a link to its history (training lives in Train now). */
+  embedded?: boolean;
 }
 
-export function BodyScreen({ today, moduleFlags }: Props) {
+export function BodyScreen({ today, moduleFlags, embedded = false }: Props) {
   const nav = useNav();
   const [kgInput, setKgInput] = useState('');
   const [savingKg, setSavingKg] = useState(false);
@@ -108,7 +111,7 @@ export function BodyScreen({ today, moduleFlags }: Props) {
 
   return (
     <div className="flex flex-col gap-6">
-      <TabHeader title="Body" annot="weight · training" />
+      {!embedded && <TabHeader title="Body" annot="weight · training" />}
 
       {/* ── Composition figure / stage timeline — behind the insight flag,
           since these are projections derived from weight, not weight itself. */}
@@ -216,14 +219,25 @@ export function BodyScreen({ today, moduleFlags }: Props) {
       )}
 
       {/* ── Ramp phase ─────────────────────────────────────────────────── */}
-      <RampPhaseCard today={today} />
-      <RampTodayCard today={today} />
+      {!embedded && <RampPhaseCard today={today} />}
+      {!embedded && <RampTodayCard today={today} />}
+
+      {embedded && (
+        <button onClick={() => nav.push({ name: 'training-history' })} className="text-left">
+          <SketchCard filter="rough2" className="px-5 pt-4 pb-4">
+            <span className="hand text-[24px]">the old training log</span>
+            <p className="caption mt-1">
+              Every session from before programs, kept as it was. Its lifts also feed "last time" and the lift charts.
+            </p>
+          </SketchCard>
+        </button>
+      )}
 
       {/* ── Training ─────────────────────────────────────────────────────
           Hidden while the ramp runs: the ramp card above already names
           today's session and opens the same log, and two cards saying the
           same thing is worse than one. */}
-      {!rampActive && (
+      {!rampActive && !embedded && (
       <button onClick={() => nav.push({ name: 'training-log' })} className="text-left">
         <SketchCard className="px-5 pt-4 pb-5">
           <div className="flex items-center justify-between">

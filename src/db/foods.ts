@@ -1,4 +1,5 @@
-import { db, type FoodItem, type Plate, type PlateItem } from './schema';
+import { db, type FoodItem, type FoodLog, type Plate, type PlateItem } from './schema';
+import { FOOD_LIBRARY, FOOD_LIBRARY_VERSION } from '../domain/foodLibrary';
 
 /**
  * The food database: CRUD for foods and plates, plus the small queries the
@@ -81,7 +82,7 @@ export async function getFrequentFoodIds(limit = 8): Promise<number[]> {
 // ── Seed data ────────────────────────────────────────────────────────────
 
 const SEED_FOODS: NewFoodItem[] = [
-  { name: 'Chicken breast, raw skinless', unitType: 'per100g', kcal: 165, protein: 31.0, carbs: 0.0, fat: 3.6 },
+  { name: 'Chicken breast, raw skinless', unitType: 'per100g', kcal: 120, protein: 22.5, carbs: 0.0, fat: 2.6 },
   { name: 'Ground beef 80/20, raw', unitType: 'per100g', kcal: 254, protein: 17.0, carbs: 0.0, fat: 20.0 },
   { name: 'Kirkland nonfat Greek yogurt', unitType: 'per100g', kcal: 59, protein: 9.4, carbs: 4.4, fat: 0.4 },
   { name: 'Kirkland low-moisture mozzarella', unitType: 'per100g', kcal: 276, protein: 27.5, carbs: 3.6, fat: 17.4 },
@@ -160,4 +161,44 @@ export async function seedFoodDatabase(): Promise<void> {
       },
     ]);
   });
+}
+
+/**
+ * Adds the built-in food list, additively and once per library version.
+ * A food is added only when no food of the same name is on the phone —
+ * nothing the user has added, edited or deleted is ever touched. (A food
+ * the user deleted on purpose comes back only if a later library version
+ * is the first to carry it; deletions of foods from this version stick.)
+ */
+export async function seedFoodLibrary(): Promise<number> {
+  return db.transaction('rw', [db.foodItems, db.config], async () => {
+    const done = ((await db.config.get('foodLibraryVersion'))?.value as number | undefined) ?? 0;
+    if (done >= FOOD_LIBRARY_VERSION) return 0;
+    const have = new Set((await db.foodItems.toArray()).map((f) => f.name.trim().toLowerCase()));
+    const now = Date.now();
+    const add = FOOD_LIBRARY.filter((f) => !have.has(f.name.toLowerCase())).map((f) => ({
+      ...f,
+      createdAt: now,
+      updatedAt: now,
+    }));
+    if (add.length) await db.foodItems.bulkAdd(add);
+    await db.config.put({ key: 'foodLibraryVersion', value: FOOD_LIBRARY_VERSION });
+    return add.length;
+  });
+}
+
+/** Category for a food: its own, else the library's for that name, else "my foods". */
+const LIB_CAT = new Map(FOOD_LIBRARY.map((f) => [f.name.toLowerCase(), f.category as string]));
+export function categoryOf(f: Pick<FoodItem, 'name' | 'category'>): string {
+  return f.category ?? LIB_CAT.get(f.name.trim().toLowerCase()) ?? 'my foods';
+}
+
+/** A log row's person: rows from before food was per-person are the owner's. */
+export function logOwner(row: Pick<FoodLog, 'profile'>, owner: string): string {
+  return row.profile ?? owner;
+}
+
+export async function foodLogsFor(date: string, profile: string, owner: string): Promise<FoodLog[]> {
+  const rows = await db.foodLogs.where('date').equals(date).toArray();
+  return rows.filter((r) => logOwner(r, owner) === profile);
 }

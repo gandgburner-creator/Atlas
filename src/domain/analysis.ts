@@ -14,6 +14,7 @@ import { bucketFor, durationOf, formatClock, formatDuration } from './sessionTim
 import { formatHours } from './today';
 import { passRestDays, sessionFor } from './training';
 import { addDays, formatDayLabel, toISODate } from './time';
+import { getOwner } from '../db/duo';
 
 /**
  * The pasteable summary: a human- and LLM-readable snapshot meant to be
@@ -68,7 +69,7 @@ export async function buildAnalysisMarkdown(
     getModuleFlags(),
     db.sleepLogs.toArray(),
     db.weightLogs.toArray(),
-    db.foodLogs.toArray(),
+    db.foodLogs.filter((r) => !r.profile || r.profile === getOwner()).toArray(),
     db.workouts.toArray(),
     db.focusSessions.toArray(),
     db.inbody.toArray(),

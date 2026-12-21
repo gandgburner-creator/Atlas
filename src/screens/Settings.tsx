@@ -27,7 +27,6 @@ import {
   getProteinTarget,
   getTrainingState,
   getWeightPlan,
-  overrideNextSession,
   saveCalorieTarget,
   saveCraftGoalMin,
   saveFatTarget,
@@ -35,7 +34,6 @@ import {
   saveModuleFlags,
   saveProteinTarget,
   saveRamp,
-  saveTrainingState,
   saveWeightPlan,
   type MacroRange,
 } from '../db/config';
@@ -48,11 +46,11 @@ import {
   type ModuleFlags,
 } from '../domain/commitments';
 import type { RampConfig } from '../domain/ramp';
-import { currentSlot, passRestDays } from '../domain/training';
 import { formatHours } from '../domain/today';
+import { PeopleCard, SyncCard } from './People';
 
 interface Props {
-  ramp: RampConfig;
+  ramp: RampConfig | null;
   today: string;
   onRampChange: (r: RampConfig) => void;
   onReplayTutorial: () => void;
@@ -96,24 +94,30 @@ export function Settings({ ramp, today, onRampChange, onReplayTutorial }: Props)
   }, []);
 
   if (!data) return null;
-  const currentWeek = rampWeekOn(ramp.startDate, today);
+  const currentWeek = ramp ? rampWeekOn(ramp.startDate, today) : 0;
+  const sleepOn = Boolean(ramp) && data.moduleFlags.sleep;
 
   return (
     <div className="flex flex-col gap-5">
       <PushHeader title="settings" />
-      <p className="annot -mt-3">
-        ramp week {Math.max(0, currentWeek)} · started {ramp.startDate}
-      </p>
+      {sleepOn && ramp && (
+        <p className="annot -mt-3">
+          ramp week {Math.max(0, currentWeek)} · started {ramp.startDate}
+        </p>
+      )}
 
-      <ModulesEditor flags={data.moduleFlags} />
-      <CommitmentsEditor
-        overrides={data.overrides}
-        currentWeek={currentWeek}
-        moduleFlags={data.moduleFlags}
-      />
-      <NextSessionEditor training={data.training} today={today} />
-      <SplitEditor training={data.training} />
+      <PeopleCard />
+      <SyncCard />
+      <ThemeCard />
       <AlarmEditor settings={data.alarm} />
+      <ModulesEditor flags={data.moduleFlags} />
+      {sleepOn && (
+        <CommitmentsEditor
+          overrides={data.overrides}
+          currentWeek={currentWeek}
+          moduleFlags={data.moduleFlags}
+        />
+      )}
       <TargetsEditor
         kcal={data.kcal}
         proteinTarget={data.proteinTarget}
@@ -124,9 +128,7 @@ export function Settings({ ramp, today, onRampChange, onReplayTutorial }: Props)
         lean={data.lean}
         moduleFlags={data.moduleFlags}
       />
-      <RampEditor ramp={ramp} onRampChange={onRampChange} />
-
-      <ThemeCard />
+      {sleepOn && ramp && <RampEditor ramp={ramp} onRampChange={onRampChange} />}
 
       <SketchCard filter="rough2" className="px-4 pt-4 pb-4">
         <span className="hand text-[26px]">backup & export</span>
@@ -139,6 +141,7 @@ export function Settings({ ramp, today, onRampChange, onReplayTutorial }: Props)
         </Button>
       </SketchCard>
 
+      {sleepOn && (
       <SketchCard filter="rough2" className="px-4 pt-4 pb-4">
         <span className="hand text-[26px]">the intro</span>
         <p className="caption mt-0.5">
@@ -149,6 +152,7 @@ export function Settings({ ramp, today, onRampChange, onReplayTutorial }: Props)
           Show me the intro again
         </Button>
       </SketchCard>
+      )}
     </div>
   );
 }
@@ -432,134 +436,6 @@ function CommitmentsEditor({
             </div>
           );
         })}
-      </div>
-    </SketchCard>
-  );
-}
-
-// ── Next session override ───────────────────────────────────────────────
-
-/**
- * Trained out of order, or missed a week? Fix it yourself in two taps: pick
- * what's actually next, and the queue jumps to the nearest occurrence of it
- * without touching anything before that point.
- */
-function NextSessionEditor({
-  training,
-  today,
-}: {
-  training: Awaited<ReturnType<typeof getTrainingState>>;
-  today: string;
-}) {
-  const passed = passRestDays(training, today);
-  const current = currentSlot(passed);
-  const slotTypes = [...new Set(training.split)];
-
-  return (
-    <SketchCard filter="rough2" className="px-4 pt-4 pb-4">
-      <div className="flex items-baseline justify-between">
-        <span className="hand text-[26px]">next session</span>
-        <span className="tnum caption font-semibold">{current}</span>
-      </div>
-      <p className="caption mt-0.5">
-        Not what you expect? Pick the right one — the queue jumps to it.
-      </p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {slotTypes.map((t) => (
-          <button
-            key={t}
-            onClick={() => overrideNextSession(t, today)}
-            disabled={t === current}
-            className="relative px-4 py-2 text-[14px] font-semibold disabled:opacity-40"
-          >
-            <SketchBorder radius={999} strokeWidth={1.8} stroke="var(--rule)" />
-            <span className="relative">{t}</span>
-          </button>
-        ))}
-      </div>
-    </SketchCard>
-  );
-}
-
-// ── Split ─────────────────────────────────────────────────────────────────
-
-const SLOT_OPTIONS = ['back', 'shoulders', 'chest', 'legs', 'arms', 'rest'];
-
-function SplitEditor({ training }: { training: Awaited<ReturnType<typeof getTrainingState>> }) {
-  const [split, setSplit] = useState(training.split);
-
-  async function save() {
-    await saveTrainingState({
-      ...training,
-      split,
-      pointer: training.pointer % Math.max(1, split.length),
-    });
-  }
-
-  const dirty = split.join(',') !== training.split.join(',');
-
-  return (
-    <SketchCard filter="rough2" className="px-4 pt-4 pb-4">
-      <div className="flex items-baseline justify-between">
-        <span className="hand text-[26px]">the split</span>
-        <span className="caption">queue · advances only on completion</span>
-      </div>
-      <div className="mt-3 flex flex-col gap-2">
-        {split.map((slot, i) => (
-          <div key={i} className="flex items-center gap-2">
-            <span className="annot w-8">{i + 1}</span>
-            <div className="relative flex-1">
-              <SketchBorder radius={4} strokeWidth={1.8} stroke="var(--rule)" />
-              <select
-                value={slot}
-                onChange={(e) =>
-                  setSplit(split.map((s, j) => (j === i ? e.target.value : s)))
-                }
-                className="relative h-11 w-full appearance-none bg-transparent px-3 text-[15px] font-semibold outline-none"
-              >
-                {SLOT_OPTIONS.map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <button
-              onClick={() => setSplit(split.filter((_, j) => j !== i))}
-              disabled={split.length <= 2}
-              aria-label={`remove slot ${i + 1}`}
-              className="hand h-11 px-2 text-[19px] text-[var(--ink-muted)] disabled:opacity-30"
-            >
-              drop
-            </button>
-          </div>
-        ))}
-        <div className="flex gap-2">
-          <Button
-            variant="secondary"
-            className="flex-1"
-            onClick={() => setSplit([...split, 'rest'])}
-          >
-            Add a slot
-          </Button>
-          <Button className="flex-1" onClick={save} disabled={!dirty}>
-            Save split
-          </Button>
-        </div>
-        <p className="caption">
-          Mode: {training.mode === 'queue' ? 'queue (skips delay, never punish)' : 'fixed weekly'} ·{' '}
-          <button
-            className="underline"
-            onClick={() =>
-              saveTrainingState({
-                ...training,
-                mode: training.mode === 'queue' ? 'fixed' : 'queue',
-              })
-            }
-          >
-            switch
-          </button>
-        </p>
       </div>
     </SketchCard>
   );

@@ -113,7 +113,17 @@ export function updateCommitmentOverride(
  */
 export async function getModuleFlags(): Promise<ModuleFlags> {
   const stored = await get<Partial<ModuleFlags>>('moduleFlags');
-  return { ...DEFAULT_MODULE_FLAGS, ...stored };
+  // Sleep and body were always on before they became optional: a phone that
+  // already set up the sleep ramp keeps both until they are switched off.
+  const legacy = (await get('ramp')) !== undefined;
+  return {
+    ...DEFAULT_MODULE_FLAGS,
+    sleep: legacy,
+    body: legacy,
+    ...stored,
+    craft: false,
+    life: false,
+  };
 }
 
 export function saveModuleFlags(flags: ModuleFlags): Promise<void> {
@@ -944,6 +954,45 @@ export async function getFatTarget(): Promise<MacroRange> {
 
 export function saveFatTarget(range: MacroRange): Promise<void> {
   return set('fatTarget', range);
+}
+
+/**
+ * Food targets per person. The phone's owner keeps the original keys, so
+ * the targets set before food was per-person stay exactly where they are;
+ * anyone else gets keys suffixed with their id, defaulting from bodyweight.
+ */
+export interface Targets {
+  kcal: number;
+  protein: MacroRange;
+  fat: MacroRange;
+  /** False until someone has saved targets for this person. */
+  set: boolean;
+}
+
+export async function getTargets(profile: string, owner: string, bodyweight = 70): Promise<Targets> {
+  if (profile === owner) {
+    const set = (await get('calorieTarget')) !== undefined || (await get('proteinTarget')) !== undefined;
+    return { kcal: await getCalorieTarget(), protein: await getProteinTarget(), fat: await getFatTarget(), set };
+  }
+  const t = await get<Omit<Targets, 'set'>>(`targets:${profile}`);
+  if (t) return { ...t, set: true };
+  const r = (n: number) => Math.round(n / 5) * 5;
+  return {
+    kcal: Math.round((bodyweight * 30) / 50) * 50,
+    protein: { min: r(bodyweight * 1.8), max: r(bodyweight * 2.2) },
+    fat: { min: r(bodyweight * 0.7), max: r(bodyweight * 1.0) },
+    set: false,
+  };
+}
+
+export async function saveTargets(profile: string, owner: string, t: Omit<Targets, 'set'>): Promise<void> {
+  if (profile === owner) {
+    await saveCalorieTarget(t.kcal);
+    await saveProteinTarget(t.protein);
+    await saveFatTarget(t.fat);
+    return;
+  }
+  await set(`targets:${profile}`, { kcal: t.kcal, protein: t.protein, fat: t.fat });
 }
 
 /** Daily goals in minutes for the hour-based commitments. */
