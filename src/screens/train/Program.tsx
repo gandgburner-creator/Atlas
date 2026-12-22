@@ -77,7 +77,7 @@ function PackageCard({ pkg, onOpen, tag }: { pkg: PackageDef; onOpen: () => void
         <p className="tnum caption mt-1">
           {pkg.days.length} days/week · ~{pkg.minutes} min · {pkg.level}
           {pkg.weeks ? ` · ${pkg.weeks} weeks` : ''}
-          {pkg.setting === 'dumbbells' ? ' · dumbbells only' : ''}
+          {pkg.setting === 'dumbbells' ? ' · dumbbells only' : pkg.setting === 'park' ? ' · park, no weights' : ''}
         </p>
       </SketchCard>
     </button>

@@ -71,6 +71,7 @@ describe('packages', () => {
   it('recommends by goal, days and equipment', () => {
     expect(recommend({ goal: 'fat-loss', days: 3, level: 'intermediate', setting: 'gym' })[0]!.id).toBe('cut-3');
     expect(recommend({ goal: 'general', days: 3, level: 'beginner', setting: 'dumbbells' })[0]!.setting).toBe('dumbbells');
+    expect(recommend({ goal: 'general', days: 3, level: 'intermediate', setting: 'park' })[0]!.id).toBe('park-3');
     expect(recommend({ goal: 'athletic', days: 4, level: 'intermediate', setting: 'gym' })[0]!.id).toBe('athletic-4');
   });
 });
