@@ -726,6 +726,31 @@ export const PACKAGES: PackageDef[] = [
       },
     ],
   },
+  {
+    id: 'park-circuit',
+    name: 'Park circuit: 2 · 5 · 10',
+    tagline: 'Pull-ups, push-ups, sit-ups: ten rounds, a minute between',
+    description:
+      'One round is 2 pull-ups, 5 push-ups and 10 sit-ups back to back, then a minute of rest. Ten rounds is 20 pull-ups, 50 push-ups and 100 sit-ups in about 25 minutes. Needs a high bar and a sit-up bench (or the floor).',
+    goals: ['general', 'fat-loss'],
+    level: 'beginner',
+    setting: 'park',
+    minutes: 25,
+    notes: [
+      'Each round is A1 → A2 → A3 with no rest, then rest a minute.',
+      'All 10 rounds feel easy? Add one pull-up per round first (3 · 5 · 10), then push-ups (3 · 7 · 10), or cut the rest to 45 s.',
+      "Can't finish a round? Stop at the rounds you can do cleanly; that's your number to beat next time.",
+    ],
+    days: [0, 2, 4].map((weekday) => ({
+      title: 'Park circuit',
+      weekday,
+      items: [
+        { ...x('Pull-Up', 10, '2', 0, { note: 'high bar, full hang' }), group: 'A' },
+        { ...x('Push-Up', 10, '5', 0), group: 'A' },
+        { ...x('Decline Sit-Up', 10, '10', 60, { note: 'sit-up bench' }), group: 'A' },
+      ],
+    })),
+  },
 ];
 
 /** The couple program Atlas started with, offered alongside the rest. */
