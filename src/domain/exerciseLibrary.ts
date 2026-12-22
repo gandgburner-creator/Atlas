@@ -332,6 +332,12 @@ cardio|Running|bodyweight|0|20-40|conditioning|calves|steady state|min
 cardio|Jump Rope|other|0|5-10|conditioning|calves|intervals|min
 cardio|Battle Ropes|other|0|5-10|conditioning|front delts,abs|intervals|min
 cardio|Brisk Walk|bodyweight|0|20-45|conditioning||steady state|min
+cardio|Burpees|bodyweight|0|8-12|conditioning|quads,mid chest|intervals
+legs|Bodyweight Squat|bodyweight|1|15-25|quads,glutes|adductors|squat pattern
+legs|Bodyweight Single-Leg RDL|bodyweight|2|10-15|hamstrings,glutes|lower back|hinge,single-leg
+chest|Straight Bar Dip|bodyweight|1|6-12|lower chest|triceps,front delts|decline press
+back|Negative Pull-Up|bodyweight|1|3-6|lats|biceps,mid back|vertical pull
+back|Scapular Pull-Up|bodyweight|1|8-12|lats,traps|mid back|vertical pull
 `;
 
 const list = (s: string | undefined) => (s ?? '').split(',').map((x) => x.trim()).filter(Boolean);

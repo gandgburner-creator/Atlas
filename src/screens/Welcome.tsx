@@ -170,6 +170,7 @@ export function Welcome({
               {([
                 ['gym', 'a full gym'],
                 ['dumbbells', 'dumbbells / home'],
+                ['park', 'a park / bars only'],
               ] as [Setting, string][]).map(([s, l]) => (
                 <Chip key={s} on={answers.setting === s} onClick={() => setAnswers({ ...answers, setting: s })}>
                   {l}

@@ -14,7 +14,7 @@ import { libByName, newId, slotFromLib, type Program, type WeekRule } from './pr
 
 export type Goal = 'muscle' | 'strength' | 'fat-loss' | 'athletic' | 'general' | 'glutes';
 export type Level = 'beginner' | 'intermediate' | 'advanced';
-export type Setting = 'gym' | 'dumbbells';
+export type Setting = 'gym' | 'dumbbells' | 'park';
 
 export const GOAL_LABEL: Record<Goal, string> = {
   muscle: 'build muscle',
@@ -670,6 +670,62 @@ export const PACKAGES: PackageDef[] = [
       },
     ],
   },
+  {
+    id: 'park-3',
+    name: 'Park: bars and a bench',
+    tagline: 'No gym, no weights: three bars, a bench and the floor',
+    description:
+      'Built for an outdoor fitness corner: a high bar, a chest-height bar, a waist-height bar and a sit-up bench. Full body three days a week, about 40 minutes. Bodyweight only, so you progress by making each exercise harder, not heavier.',
+    goals: ['general', 'muscle', 'fat-loss'],
+    level: 'intermediate',
+    setting: 'park',
+    minutes: 40,
+    notes: [
+      'Top of the range on every set? Make it harder next time: lower for 3 seconds, pause at the hardest point, or move to the harder version in the notes.',
+      "Can't reach the bottom of a range? Use the easier version and log it as a swap.",
+      'High bar: pull-ups, chin-ups, hanging raises. Chest-height bar: dips. Waist-height bar: rows and incline push-ups.',
+      'Knee-friendly: split squats and squats stop just before 90°. Nothing jumps.',
+      ...SESSION_RULES.slice(1),
+    ],
+    days: [
+      {
+        title: 'Park A · pull + legs',
+        weekday: 0,
+        items: [
+          x('Pull-Up', 4, '5-8', 120, { note: "high bar · under 5? do Negative Pull-Ups (jump up, lower in 4 s)" }),
+          x('Bodyweight Split Squat', 3, '10-12', 75, { note: `rear foot on the bench, ${KNEE}` }),
+          ...ss(
+            'A',
+            x('Inverted Row', 3, '8-12', 0, { note: 'waist-height bar · feet further forward = harder' }),
+            x('Pike Push-Up', 3, '6-10', 75, { note: 'feet on the bench to make it harder' }),
+          ),
+          ...ss('B', x('Hanging Knee Raise', 3, '10-15', 0, { note: 'high bar' }), x('Single-Leg Calf Raise', 3, '12-20', 60, { note: 'toes on the platform edge' })),
+        ],
+      },
+      {
+        title: 'Park B · push + hinge',
+        weekday: 2,
+        items: [
+          x('Straight Bar Dip', 4, '6-10', 120, { note: 'chest-height bar · too hard? Incline Push-Up on the low bar' }),
+          x('Decline Push-Up', 3, '10-15', 75, { note: 'feet on the bench' }),
+          x('Bodyweight Single-Leg RDL', 3, '10-12', 60, { note: 'slow, hand on a pole for balance if needed' }),
+          ...ss('A', x('Chin-Up', 3, '6-10', 0, { note: 'high bar, palms facing you' }), x('Diamond Push-Up', 3, '8-12', 75)),
+          ...ss('B', x('Decline Sit-Up', 3, '10-15', 0, { note: 'the sit-up bench' }), x('Single-Leg Hip Thrust', 3, '10-15', 60, { note: 'shoulders on the bench' })),
+        ],
+      },
+      {
+        title: 'Park C · full body + finisher',
+        weekday: 4,
+        items: [
+          x('Pull-Up', 3, '5-8', 120, { note: 'high bar' }),
+          x('Bodyweight Squat', 3, '15-25', 60, { note: KNEE }),
+          ...ss('A', x('Inverted Row', 3, '10-15', 0, { note: 'waist-height bar' }), x('Push-Up', 3, '12-20', 60)),
+          ...ss('B', x('Hanging Leg Raise', 3, '8-12', 0, { note: 'high bar · knees bent if needed' }), x('Plank', 3, '45', 45)),
+          x('Burpees', 4, '10', 60, { note: 'no jump at the top if the knee complains' }),
+        ],
+      },
+    ],
+  },
 ];
 
 /** The couple program Atlas started with, offered alongside the rest. */
@@ -743,7 +799,7 @@ export function recommend(a: Answers): PackageDef[] {
   const score = (p: PackageDef) =>
     (p.goals[0] === a.goal ? 6 : p.goals.includes(a.goal) ? 4 : 0) +
     (p.days.length === a.days ? 3 : Math.abs(p.days.length - a.days) === 1 ? 1 : -2) +
-    (p.setting === a.setting ? 2 : a.setting === 'dumbbells' ? -6 : 0) +
+    (p.setting === a.setting ? 3 : a.setting !== 'gym' ? -6 : 0) +
     (p.level === a.level ? 1 : a.level === 'beginner' && p.level === 'advanced' ? -3 : 0);
   return [...PACKAGES].sort((x1, x2) => score(x2) - score(x1));
 }
